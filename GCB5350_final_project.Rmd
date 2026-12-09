@@ -363,10 +363,6 @@ ann_dir_CART   <- raw_data_dir_cart_treatment     # folder holding the annotatio
 ann_files_CART <- list.files(ann_dir_CART, pattern = "cell_type_annotation.*\\.csv$", full.names = TRUE)
 ann_files_CART     # check: the 4 pre files should be listed (and 4 post if present)
 
-# remove unwanted ann_files (NOT NEEDED FOR THE FINAL CODE)
-ann_files_CART <- ann_files_CART[1:8]
-ann_files_CART
-
 # Function to add published annotations to CART samples
 annotate_by_authors <- function(lst, ann_files) {
   out <- list()

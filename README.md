@@ -1,6 +1,11 @@
-# <Project title: single-cell analysis of CAR-T vs standard-of-care samples>
+## Project title: single-cell analysis of CAR-T vs standard-of-care samples
+## Author: Robert Nguyen
+## Date: Dec 8, 2026
 
-This project compares the malignant populations pre- and post- standard-of-care and CAR T cell treatment.
+## Project goal and question
+This project compares malignant cell populations before and after treatment within each treatment arm: standard of care (SOC) and CAR T cell therapy (CART).
+
+**Hypothesis:** Within each arm, treatment does not change the malignant cells enough to separate pre-treatment from post-treatment cells into distinct clusters.
 
 ## Study design
 
@@ -10,6 +15,11 @@ This project compares the malignant populations pre- and post- standard-of-care 
 | Standard of care (SOC) | pre, post (T1/T2) | P1-P4 |
 
 ## Requirements
+See the output of sessionInfo below:
+
+```{r}
+sessionInfo()
+
 R version 4.5.2 (2025-10-31)
 Platform: aarch64-apple-darwin20
 Running under: macOS Tahoe 26.7.3
@@ -63,19 +73,22 @@ loaded via a namespace (and not attached):
 [145] spatstat.geom_3.8-2         Matrix_1.7-6                RcppHNSW_0.7.0              hms_1.1.4                   sparseMatrixStats_1.22.0    bit64_4.8.4                
 [151] statmod_1.5.2               shiny_1.14.0                ROCR_1.0-12                 igraph_2.3.3                RcppParallel_6.2.1          bit_4.6.0                  
 [157] ape_5.8-1                  
-
+```
 ## Analysis workflow
 
 1. Load the data and the authors' metadata.
 2. Filter cells using the authors' published cell-type annotations.
 3. Subset malignant cells.
 4. Downsample to at most 1000 cells per sample (random seed: `123`).
-5. Perform standard QC using nFeature, nCount, and percent_mt
-    nCount_lower     <- 1000
-    nFeature_lower   <- 500
-    nCount_upper     <- 100000
-    nFeature_upper   <- 10000
-    percent_mt_upper   <- 10
+5. Perform standard QC using nFeature, nCount, and percent_mt as detailed below:
+
+``` {r}
+nCount_lower     <- 1000
+nFeature_lower   <- 500
+nCount_upper     <- 100000
+nFeature_upper   <- 10000
+percent_mt_upper   <- 10
+```
 6. Normalize with SCTransform with each sample and merge objects to perform PCA to determine the optimal number of PCs for each dataset.
 7. Perform DoubletFinder to filter out doulblets
 8. Rerun normalization with SCTransform with the filtered singlets list and then merge objects to perform PCA to determine the optimal number of PCs for each dataset.
@@ -85,7 +98,7 @@ loaded via a namespace (and not attached):
 
 ```
 <repo>/
-├── raw_data/ 
+├── raw_data/* 
 │    └── sample_info/
 │    └── GSE274546_RAW/
 │    └── GSE296419_RAW/
@@ -98,15 +111,9 @@ loaded via a namespace (and not attached):
 ├── GCB5350_final_project.Rmd               # Source code
 └── README.md
 ```
-## How to run
 
-```bash
-git clone https://github.com/cuongnguyen980415/GCB5350_final_project.git
-cd GCB5350_final_project
-```
-
-Open R in the repository root, then:
-1. Raw data organization in the raw_data folder:
+## Data
+The raw_data folder is already prepared in P00_Final_Project_Data. The raw_data folder should be organized as below:
 # GSE274546_RAW folder should consist:
 celltype_meta_data_2025_01_08.RDS	
 GSM8452588_P3T1_umi_counts.RDS
@@ -141,11 +148,22 @@ GSE274546_recurrent.xlsx
 GSE296419_post_CART.xlsx  
 GSE296419_pre_CART.xlsx
 
+## How to run
+STEP 1: Clone the repository using the below command:
+
+```bash
+git clone https://github.com/cuongnguyen980415/GCB5350_final_project.git
+cd GCB5350_final_project
+```
+
+STEP 2: Run the following command 
 ```r
 rmarkdown::render("GCB5350_final_project.Rmd", output_format = "html_document")
 ```
 
 ## Outputs
+
+The display of merit are UMAP and tSNE clusering plots after DoubletFinder in Figures/Step5
 
 | File | Description |
 |------|-------------|
