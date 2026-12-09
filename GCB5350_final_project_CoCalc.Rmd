@@ -1,0 +1,1018 @@
+---
+title: "GCB5350_final_project"
+output: html_notebook
+date_created: Dec 6, 2026
+author: Robert Nguyen
+---
+
+# ============================================================================
+
+# Terms
+
+# ============================================================================
+SOC = standard-of-care treatment 
+CART = CAR T cell treatment
+
+______________________________________________________________________________
+# ============================================================================
+
+# STEP 0: SET UP
+
+# ============================================================================
+
+# ____________________________________________________________________________
+
+# STEP 0.0: Set the working directory & load libraries
+
+# ____________________________________________________________________________
+
+```{r setup}
+library(here)
+knitr::opts_knit$set(root.dir = here::here())
+
+# Check current working directory
+getwd()
+
+# Define root directory
+root.dir <- here::here() 
+
+# Start using at step 1
+library(tidyverse)
+library(readxl)
+library(hdf5r)
+library(Seurat)
+
+# Start using at step 2
+library(patchwork)
+
+# Start using at step 3
+# BiocManager::install("glmGamPoi")
+library(glmGamPoi)
+
+# Start using at step 4
+# if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
+# remotes::install_github("chris-mcginnis-ucsf/DoubletFinder")
+library(DoubletFinder)
+```
+
+# ____________________________________________________________________________ 
+
+# STEP 0.1: Defined Parameters
+
+# ____________________________________________________________________________
+
+```{r}
+# Folder to save processing data
+out_dir <- "ProcessingData"
+fig_dir <- "Figures"
+
+# Set number of samples for downsampling 
+n_down_sampling <- 1000
+
+# Set seeds for reproducible sampling
+set.seed(123)
+```
+______________________________________________________________________________
+# ============================================================================
+
+# STEP 1: LOAD SEURAT OBJECTS
+# NOTES: PREPROCESSING WAS DONE LOCALLY TO REDUCE RUN TIME AND MEMORY PROBLEM ON COCALC
+
+# ============================================================================
+```{r}
+# Load seurat CART merged preprocessed object and seurat SOC merged preprocessed object
+load_step1_list <- function(pattern) {
+  files <- list.files(out_dir, pattern = pattern, full.names = TRUE)
+  nms <- sub("^step1_malignant_ds_(.*)_seurat_object\\.rds$", "\\1", basename(files))
+  setNames(lapply(files, readRDS), nms)
+}
+
+seurat_list_CART <- load_step1_list("_CART_seurat_object\\.rds$")
+seurat_list_SOC  <- load_step1_list("_SOC_seurat_object\\.rds$")
+
+names(seurat_list_CART); names(seurat_list_SOC)   # expect 8 each
+```
+
+______________________________________________________________________________
+# ============================================================================
+
+# STEP 2: QC & FILTERING
+
+# ============================================================================
+
+nCount_lower     <- 1000
+nFeature_lower   <- 500
+nCount_upper     <- 100000
+nFeature_upper   <- 10000
+percent_mt_upper   <- 10
+# ____________________________________________________________________________
+
+# STEP 2.1: Filtering for CAR T treatment samples
+
+# ____________________________________________________________________________
+
+```{r, fig.width=20, fig.height=9}
+### Define filtering parameters
+nCount_lower <- 1000
+nFeature_lower <- 500
+nCount_upper <- 100000
+nFeature_upper <- 10000
+percent_mt_upper <- 10
+
+### Define save directory for figures
+fig_dir_step2 <- file.path(fig_dir, "Step2")
+
+### Filter for CART infusion samples
+# Use violine plot to visualize nCount_RNA, nFeature_RNA, and percent mito
+for (nm in names(seurat_list_CART)) {
+  obj <- seurat_list_CART[[nm]]
+  p <- VlnPlot(obj, features = c("nCount_RNA", "nFeature_RNA", "percent.mt"),
+                 ncol = 3, pt.size = 0 , layer = "counts") &
+    theme(plot.title = element_text(size = 10),
+            axis.text.x = element_blank(), axis.ticks.x = element_blank(),
+            axis.title.x = element_blank())
+   print(p + plot_annotation(title = nm))
+   ggsave(file.path(fig_dir_step2, paste0("step2_violin_plot", nm, ".pdf")), plot = p, width = 20, height = 9)
+}
+
+# Use scatter plots to see the correlation between nCount_RNA and nFeature_RNA
+scatter_plots_CART <- list()
+
+for (nm in names(seurat_list_CART)) {
+  obj <- seurat_list_CART[[nm]]
+  scatter_plots_CART[[nm]] <- FeatureScatter(
+    obj, feature1 = "nCount_RNA", feature2 = "nFeature_RNA"
+  ) + ggtitle(nm) + NoLegend()
+}
+
+p_scatter_plots_CART <- wrap_plots(scatter_plots_CART, ncol = 4)
+print(p_scatter_plots_CART)
+ggsave(file.path(fig_dir_step2, "step2_scatter_plot_CART.pdf"), plot = p_scatter_plots_CART, width = 20, height = 9)
+
+# Filter out poor-quality cells
+for (nm in names(seurat_list_CART)) {
+  obj <- seurat_list_CART[[nm]]
+  n_before <- ncol(obj)
+  obj <- subset(obj, subset = 
+                  nCount_RNA > nCount_lower &
+                  nCount_RNA < nCount_upper &
+                  nFeature_RNA > nFeature_lower &
+                  nFeature_RNA < nFeature_upper &
+                  percent.mt < percent_mt_upper)
+  seurat_list_CART[[nm]] <- obj   # write back
+  cat(nm, ":", n_before, "->", ncol(obj), sprintf("(%.1f%% kept)\n", 100 * ncol(obj) / n_before))
+}
+```
+
+# ____________________________________________________________________________
+
+# STEP 2.2: Filtering for standard of care treatment samples
+# NOTES: SIMILAR PIPELINE TO STEP 2.1
+
+# ____________________________________________________________________________
+
+```{r, fig.width=20, fig.height=9}
+### Define filtering parameters
+nCount_lower <- 1000
+nFeature_lower <- 500
+nCount_upper <- 100000
+nFeature_upper <- 10000
+percent_mt_upper <- 10
+
+### Define save directory for figures
+fig_dir_step2 <- file.path(fig_dir, "Step2")
+
+# Use violine plot to visualize nCount_RNA, nFeature_RNA, and percent mito
+for (nm in names(seurat_list_SOC)) {
+  obj <- seurat_list_SOC[[nm]]
+  p <- VlnPlot(obj, features = c("nCount_RNA", "nFeature_RNA", "percent.mt"),
+                 ncol = 3, pt.size = 0, layer = "counts") &
+    theme(plot.title = element_text(size = 10),
+            axis.text.x = element_blank(), axis.ticks.x = element_blank(),
+            axis.title.x = element_blank())
+   print(p + plot_annotation(title = nm))
+   ggsave(file.path(fig_dir_step2, paste0("step2_violin_plot", nm, ".pdf")), plot = p, width = 20, height = 9)
+}
+
+# Use scatter plots to see the correlation between nCount_RNA and nFeature_RNA
+scatter_plots_SOC <- list()
+
+for (nm in names(seurat_list_SOC)) {
+  obj <- seurat_list_SOC[[nm]]
+  scatter_plots_SOC[[nm]] <- FeatureScatter(
+    obj, feature1 = "nCount_RNA", feature2 = "nFeature_RNA"
+  ) + ggtitle(nm) + NoLegend()
+}
+
+p_scatter_plots_SOC <- wrap_plots(scatter_plots_SOC, ncol = 4)
+print(p_scatter_plots_SOC)
+ggsave(file.path(fig_dir_step2, "step2_scatter_plot_SOC.pdf"), plot = p_scatter_plots_SOC, width = 20, height = 9)
+
+# Filter out poor-quality cells
+for (nm in names(seurat_list_SOC)) {
+  obj <- seurat_list_SOC[[nm]]
+  n_before <- ncol(obj)
+  obj <- subset(obj, subset = 
+                  nCount_RNA > nCount_lower &
+                  nCount_RNA < nCount_upper &
+                  nFeature_RNA > nFeature_lower &
+                  nFeature_RNA < nFeature_upper &
+                  percent.mt < percent_mt_upper)
+  seurat_list_SOC[[nm]] <- obj   # write back
+  cat(nm, ":", n_before, "->", ncol(obj), sprintf("(%.1f%% kept)\n", 100 * ncol(obj) / n_before))
+}
+```
+
+______________________________________________________________________________
+# ============================================================================
+
+# STEP 3: SCTRANSFORM & PCA 
+
+# ============================================================================
+
+# ____________________________________________________________________________
+
+# STEP 3.0: Apply SCTransform and make sure to regress out mitochondrial contamination in the scale step
+
+# ____________________________________________________________________________
+```{r}
+### Apply SCTransform for CART samples and SOC samples separately to have enough memory
+# Apply SCTransform for CART samples
+for (nm in names(seurat_list_CART)) {
+  seurat_list_CART[[nm]] <- SCTransform(
+    seurat_list_CART[[nm]],
+    vars.to.regress = "percent.mt",
+    verbose = FALSE
+  )
+  gc()
+  message("SCT done: ", nm)
+}
+
+# Check if SCTransform is completed for CART
+DefaultAssay(seurat_list_CART[[1]])  # "SCT"
+levels(seurat_list_CART[[1]][["SCT"]]) # fitted model(s) 
+
+# Apply SCTransform for SOC samples
+for (nm in names(seurat_list_SOC)) {
+  seurat_list_SOC[[nm]] <- SCTransform(
+    seurat_list_SOC[[nm]],
+    vars.to.regress = "percent.mt",
+    verbose = FALSE
+  )
+  gc()
+  message("SCT done: ", nm)
+}
+
+# Check if SCTransform is completed for SOC
+DefaultAssay(seurat_list_SOC[[1]])  # "SCT"
+levels(seurat_list_SOC[[1]][["SCT"]]) # fitted model(s) 
+```
+
+# ____________________________________________________________________________
+
+# STEP 3.1: Run PCA and cluster to determine the optimal number of PCs for CAR T samples
+
+# ____________________________________________________________________________
+
+```{r, fig.width=20, fig.height=9}
+### Define parameters for CAR T samples
+n_pcs_test_CART <- 30
+resolution_CART <- 0.8 # based on CoCal
+
+### Merge all CAR T samples (pre + post), keeping SCT
+seurat_merged_CART <- merge(
+  x = seurat_list_CART[[1]],
+  y = seurat_list_CART[-1],
+  add.cell.ids = names(seurat_list_CART)
+)
+
+# Merging does not carry over variable features: set them from the per-sample objects
+DefaultAssay(seurat_merged_CART) <- "SCT"
+feats <- SelectIntegrationFeatures(object.list = seurat_list_CART, nfeatures = 3000)
+
+seurat_merged_CART <- RunPCA(seurat_merged_CART, assay = "SCT", features = feats,
+                             npcs = n_pcs_test_CART, verbose = FALSE)
+
+# Checks
+table(seurat_merged_CART$orig.ident)
+sum(sapply(seurat_list_CART, ncol)) == ncol(seurat_merged_CART)    # TRUE
+head(colnames(seurat_merged_CART))                                 # sample-prefixed barcodes
+Assays(seurat_merged_CART)                                         # "RNA" "SCT"
+table(seurat_merged_CART$group, seurat_merged_CART$orig.ident)     
+
+# Visualize PCA results using heatmap
+# Yellow: Higher than average expression
+# Pink: Lower than average expression
+dim_heatmap1 <- DimHeatmap(seurat_merged_CART, dims = 1:6, cells = 500, balanced = TRUE)
+dim_heatmap2 <- DimHeatmap(seurat_merged_CART, dims = 7:12, cells = 500, balanced = TRUE)
+dim_heatmap3 <- DimHeatmap(seurat_merged_CART, dims = 13:18, cells = 500, balanced = TRUE)
+
+dim_heatmap_CART <- dim_heatmap1 + dim_heatmap2 + dim_heatmap3
+print(dim_heatmap_CART)
+
+# Visualize PCA results using elbow plot
+elbow_plot_CART <- ElbowPlot(seurat_merged_CART, ndims = n_pcs_test_CART)
+print(elbow_plot_CART)
+
+### Based on the elbow plot, pick 15 as the number of pcs for downstream analysis
+n_pcs_final_CART <- 15
+
+# Run PCA again with the selected number of pcs
+seurat_merged_CART <- RunPCA(seurat_merged_CART, assay = "SCT", features = feats,
+                             npcs = n_pcs_final_CART, verbose = FALSE)
+
+# Checks
+table(seurat_merged_CART$orig.ident)
+sum(sapply(seurat_list_CART, ncol)) == ncol(seurat_merged_CART)    # TRUE
+head(colnames(seurat_merged_CART))                                 # sample-prefixed barcodes
+Assays(seurat_merged_CART)                                         # "RNA" "SCT"
+table(seurat_merged_CART$group, seurat_merged_CART$orig.ident)  
+
+# Using PCs as input, cluster the cells
+seurat_merged_CART <- FindNeighbors(object=seurat_merged_CART, dims=1:n_pcs_final_CART)
+seurat_merged_CART <- FindClusters(object=seurat_merged_CART, resolution=resolution_CART)
+
+# Visualize the clusters using UMAP and tSNE
+seurat_merged_CART <- RunUMAP(seurat_merged_CART, dims = 1:n_pcs_final_CART, reduction = "pca") 
+seurat_merged_CART <- RunTSNE(seurat_merged_CART, dims = 1:n_pcs_final_CART, reduction = "pca")
+
+UMAP_plot_seurat_merged_CART_p1 <- DimPlot(seurat_merged_CART, reduction = "umap", group.by = "orig.ident")
+UMAP_plot_seurat_merged_CART_p2 <- DimPlot(seurat_merged_CART, reduction = "umap", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+UMAP_plot_seurat_merged_CART_p1 | UMAP_plot_seurat_merged_CART_p2
+
+tSNE_plot_seurat_merged_CART_p1 <- DimPlot(seurat_merged_CART, reduction = "tsne", group.by = "orig.ident")
+tSNE_plot_seurat_merged_CART_p2 <- DimPlot(seurat_merged_CART, reduction = "tsne", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+tSNE_plot_seurat_merged_CART_p1 | tSNE_plot_seurat_merged_CART_p2
+
+# Save merged CART 
+output_file <- file.path(out_dir, "step3_seurat_merged_CART_object.rds")
+saveRDS(seurat_merged_CART, file = output_file)
+
+### Define save directory for figures
+fig_dir_step3 <- file.path(fig_dir, "Step3")
+
+### Save plots from step 3.1
+ggsave(file.path(fig_dir_step3, "step3_elbow_plot_CART.pdf"), plot = elbow_plot_CART, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step3, "step3_dim_heatmap1_CART.pdf"), plot = dim_heatmap1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_dim_heatmap2_CART.pdf"), plot = dim_heatmap2, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_dim_heatmap3_CART.pdf"), plot = dim_heatmap3, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step3, "step3_UMAP_CART1.pdf"), plot = UMAP_plot_seurat_merged_CART_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_UMAP_CART2.pdf"), plot = UMAP_plot_seurat_merged_CART_p2, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step3, "step3_tSNE_CART1.pdf"), plot = tSNE_plot_seurat_merged_CART_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_tSNE_CART2.pdf"), plot = tSNE_plot_seurat_merged_CART_p2, width = 20, height = 9)
+```
+
+```{r}
+### Remove the merged seurat obj to have enough memory for next step
+rm(seurat_merged_CART)
+rm(obj)
+gc()
+```
+
+# ____________________________________________________________________________
+
+# STEP 3.2: Run PCA and cluster to determine the optimal number of PCs for standard-of-care samples
+# NOTES: SIMILAR PIPELINE TO STEP 3.1
+
+# ____________________________________________________________________________
+```{r, fig.width=20, fig.height=9}
+### Define parameters for SOC samples
+n_pcs_test_SOC <- 30
+resolution_SOC <- 0.8 # based on CoCal
+
+### Merge all SOC samples (pre + post), keeping SCT
+seurat_merged_SOC <- merge(
+  x = seurat_list_SOC[[1]],
+  y = seurat_list_SOC[-1],
+  add.cell.ids = names(seurat_list_SOC)
+)
+
+# Merging does not carry over variable features: set them from the per-sample objects
+DefaultAssay(seurat_merged_SOC) <- "SCT"
+feats <- SelectIntegrationFeatures(object.list = seurat_list_SOC, nfeatures = 3000)
+
+seurat_merged_SOC <- RunPCA(seurat_merged_SOC, assay = "SCT", features = feats,
+                             npcs = n_pcs_test_SOC, verbose = FALSE)
+
+# Checks
+table(seurat_merged_SOC$orig.ident)
+sum(sapply(seurat_list_SOC, ncol)) == ncol(seurat_merged_SOC)    # TRUE
+head(colnames(seurat_merged_SOC))                                 # sample-prefixed barcodes
+Assays(seurat_merged_SOC)                                         # "RNA" "SCT"
+table(seurat_merged_SOC$group, seurat_merged_SOC$orig.ident)     
+
+# Visualize PCA results using heatmap
+# Yellow: Higher than average expression
+# Pink: Lower than average expression
+dim_heatmap1 <- DimHeatmap(seurat_merged_SOC, dims = 1:6, cells = 500, balanced = TRUE)
+dim_heatmap2 <- DimHeatmap(seurat_merged_SOC, dims = 7:12, cells = 500, balanced = TRUE)
+dim_heatmap3 <- DimHeatmap(seurat_merged_SOC, dims = 13:18, cells = 500, balanced = TRUE)
+
+dim_heatmap_SOC <- dim_heatmap1 + dim_heatmap2 + dim_heatmap3
+print(dim_heatmap_SOC)
+
+# Visualize PCA results using elbow plot
+elbow_plot_SOC <- ElbowPlot(seurat_merged_SOC, ndims = n_pcs_test_SOC)
+print(elbow_plot_SOC)
+
+### Based on the elbow plot, pick 15 as the number of pcs for downstream analysis
+n_pcs_final_SOC <- 20
+
+# Run PCA again with the selected number of pcs
+seurat_merged_SOC <- RunPCA(seurat_merged_SOC, assay = "SCT", features = feats,
+                             npcs = n_pcs_final_SOC, verbose = FALSE)
+
+# Using PCs as input, cluster the cells
+seurat_merged_SOC <- FindNeighbors(object=seurat_merged_SOC, dims=1:n_pcs_final_SOC)
+seurat_merged_SOC <- FindClusters(object=seurat_merged_SOC, resolution=resolution_SOC)
+
+# Visualize the clusters using UMAP and tSNE
+seurat_merged_SOC <- RunUMAP(seurat_merged_SOC, dims = 1:n_pcs_final_SOC, reduction = "pca") 
+seurat_merged_SOC <- RunTSNE(seurat_merged_SOC, dims = 1:n_pcs_final_SOC, reduction = "pca")
+
+UMAP_plot_seurat_merged_SOC_p1 <- DimPlot(seurat_merged_SOC, reduction = "umap", group.by = "orig.ident")
+UMAP_plot_seurat_merged_SOC_p2 <- DimPlot(seurat_merged_SOC, reduction = "umap", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+UMAP_plot_seurat_merged_SOC_p1 | UMAP_plot_seurat_merged_SOC_p2
+
+tSNE_plot_seurat_merged_SOC_p1 <- DimPlot(seurat_merged_SOC, reduction = "tsne", group.by = "orig.ident")
+tSNE_plot_seurat_merged_SOC_p2 <- DimPlot(seurat_merged_SOC, reduction = "tsne", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+tSNE_plot_seurat_merged_SOC_p1 | tSNE_plot_seurat_merged_SOC_p2
+
+# Save merged SOC 
+output_file <- file.path(out_dir, "step3_seurat_merged_SOC_object.rds")
+saveRDS(seurat_merged_SOC, file = output_file)
+
+### Define save directory for figures
+fig_dir_step3 <- file.path(fig_dir, "Step3")
+
+### Save plots from step 3.2
+ggsave(file.path(fig_dir_step3, "step3_elbow_plot_SOC.pdf"), plot = elbow_plot_SOC, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step3, "step3_dim_heatmap1_SOC.pdf"), plot = dim_heatmap1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_dim_heatmap2_SOC.pdf"), plot = dim_heatmap2, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_dim_heatmap3_SOC.pdf"), plot = dim_heatmap3, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step3, "step3_UMAP_SOC1.pdf"), plot = UMAP_plot_seurat_merged_SOC_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_UMAP_SOC2.pdf"), plot = UMAP_plot_seurat_merged_SOC_p2, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step3, "step3_tSNE_SOC1.pdf"), plot = tSNE_plot_seurat_merged_SOC_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_tSNE_SOC2.pdf"), plot = tSNE_plot_seurat_merged_SOC_p2, width = 20, height = 9)
+```
+
+```{r}
+### Remove the merged seurat obj to have enough memory for next step
+rm(seurat_merged_SOC)
+rm(obj)
+gc()
+
+### IF REMOVE seurat_list_SOC, NEED TO RERUN STEP 2.2 
+```
+
+______________________________________________________________________________
+# ============================================================================
+
+# STEP 4: FILTER OUT DOUBLET USING DOUBLETFINDER 
+
+# ============================================================================
+# NOTES: DoubletFinder could not run with Seurat v5 object with multi-layer RNA assay (multiple samples in one object)
+# Solution: Have a list of Seurat object, each object corresponds to one sample. Then loop through the list
+# Need to run PCA again using the selected number of pcs from step 3
+# ____________________________________________________________________________
+
+# Step 4.0. Run DoubletFinder for the list of CART samples (the pipeline is adapted from my own project)
+
+# ____________________________________________________________________________
+```{r}
+### Parameters to define
+
+# Define this list for the pipeline
+# drop the two samples with low number of malignant cells
+drop_samples <- c("P7_Pre_CART", "P1_Post_CART")
+seurat_list_doubletfinder <- seurat_list_CART[!names(seurat_list_CART) %in% drop_samples]
+
+npcs <- 1:n_pcs_final_CART
+expected_doublet_rate <- 0.075 # Adjust based on chemistry (10X v3 ~7.5%)
+
+### Use the pipeline below to perform DoubletFinder
+################################################################################
+##______________________________________________________________________________
+## Run PCA
+##______________________________________________________________________________
+for (sample_name in names(seurat_list_doubletfinder)) {
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  DefaultAssay(obj) <- "RNA"
+  obj <- NormalizeData(obj, verbose = FALSE)
+  obj <- FindVariableFeatures(obj, nfeatures = 3000, verbose = FALSE)
+  obj <- ScaleData(obj, verbose = FALSE)
+  obj <- RunPCA(obj, assay = "RNA", npcs = n_pcs_final_CART, verbose = FALSE)
+  obj <- FindNeighbors(obj, dims = 1:n_pcs_final_CART)
+  obj <- FindClusters(obj, resolution = resolution_CART)
+  seurat_list_doubletfinder[[sample_name]] <- obj
+}
+
+##______________________________________________________________________________
+## Run DoubletFinder
+##______________________________________________________________________________
+for (sample_name in names(seurat_list_doubletfinder)) {
+  
+  message("Running DoubletFinder on: ", sample_name)
+  
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  
+  #----------------------------#
+  # Parameter Sweep
+  #----------------------------#
+  
+  sweep.res <- paramSweep(obj, PCs = npcs, sct = FALSE)
+  sweep.stats <- summarizeSweep(sweep.res, GT = FALSE)
+  bcmvn <- find.pK(sweep.stats)
+  
+  best_pK <- bcmvn %>%
+    filter(BCmetric == max(BCmetric)) %>%
+    pull(pK) %>%
+    as.character()
+  
+  message("Best pK for ", sample_name, ": ", best_pK)
+  
+  
+  #----------------------------#
+  # Expected Doublets
+  #----------------------------#
+  
+  n_cells <- ncol(obj)
+  nExp_poi <- round(expected_doublet_rate * n_cells)
+  
+  # Homotypic adjustment
+  annotations <- obj$seurat_clusters
+  homotypic.prop <- modelHomotypic(annotations)
+  nExp_poi.adj <- round(nExp_poi * (1 - homotypic.prop))
+  
+  message("Expected doublets (adjusted): ", nExp_poi.adj)
+  
+  #----------------------------#
+  # Run DoubletFinder
+  #----------------------------#
+
+  obj <- doubletFinder(
+    obj,
+    PCs = npcs,
+    pN = 0.25,
+    pK = as.numeric(best_pK),
+    nExp = nExp_poi.adj,
+    sct = FALSE
+  )
+
+  # Rename metadata column for clarity
+  df_col <- grep("DF.classifications", colnames(obj@meta.data), value = TRUE)
+  colnames(obj@meta.data)[colnames(obj@meta.data) == df_col] <- paste0("DoubletFinder_", sample_name)
+
+  seurat_list_doubletfinder[[sample_name]] <- obj
+}
+
+# Remove temporary variables to save memory
+rm(obj)
+rm(bcmvn)
+rm(sweep.res)
+rm(sweep.stats)
+gc()
+
+##______________________________________________________________________________
+## Print Doublet Rates Per Sample 
+##______________________________________________________________________________
+for (sample_name in names(seurat_list_doubletfinder)) {
+  
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  df_col <- paste0("DoubletFinder_", sample_name) #this is the column of the meta.data that define whether a cell is doublet or singlet
+  
+  tab <- table(obj@meta.data[[df_col]]) #count number of doublets and singlets
+  message(sample_name, ":")
+  print(prop.table(tab)) #convert the number of doublet and singlet to proportion
+}
+
+##______________________________________________________________________________
+## Extract Singlets
+##______________________________________________________________________________
+seurat_list_singlets <- lapply(names(seurat_list_doubletfinder), function(sample_name) {
+  
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  df_col <- paste0("DoubletFinder_", sample_name)
+  
+  obj[, obj@meta.data[[df_col]] == "Singlet"]
+})
+
+names(seurat_list_singlets) <- names(seurat_list_doubletfinder)
+
+# Remove temporary variables to save memory
+rm(obj)
+gc()
+
+################################################################################
+##______________________________________________________________________________
+## Save the Seurat objects post-DoubletFinder back to the CAR T list
+##______________________________________________________________________________
+# Save
+seurat_list_CART_singlets  <- seurat_list_singlets
+
+# Readd the samples with low cell count
+drop_samples <- c("P7_Pre_CART", "P1_Post_CART")
+
+seurat_list_CART_singlets <- c(seurat_list_CART_singlets, seurat_list_CART[drop_samples])
+seurat_list_CART_singlets <- seurat_list_CART_singlets[names(seurat_list_CART)]   # restore the original sample order
+
+# Check
+names(seurat_list_CART_singlets)            # all 8, in the original order
+sapply(seurat_list_CART, ncol)
+sapply(seurat_list_CART_singlets, ncol)
+
+# Remove the seurat objects pre-DoubletFinder to save memory
+rm(seurat_list_doubletfinder)
+rm(seurat_list_singlets)
+gc()
+```
+# ____________________________________________________________________________
+
+# Step 4.1. Run DoubletFinder for the list of SOC samples (the pipeline is adapted from my own project)
+# NOTES: SIMILAR PIPELINE TO STEP 4.0
+
+# ____________________________________________________________________________
+```{r}
+### Parameters to define
+seurat_list_doubletfinder <- seurat_list_SOC
+npcs <- 1:n_pcs_final_SOC
+expected_doublet_rate <- 0.075 # Adjust based on chemistry (10X v3 ~7.5%)
+
+### Use the pipeline below to perform DoubletFinder
+################################################################################
+##______________________________________________________________________________
+## Run PCA
+##______________________________________________________________________________
+for (sample_name in names(seurat_list_doubletfinder)) {
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  DefaultAssay(obj) <- "RNA"
+  obj <- NormalizeData(obj, verbose = FALSE)
+  obj <- FindVariableFeatures(obj, nfeatures = 3000, verbose = FALSE)
+  obj <- ScaleData(obj, verbose = FALSE)
+  obj <- RunPCA(obj, assay = "RNA", npcs = n_pcs_final_SOC, verbose = FALSE)
+  obj <- FindNeighbors(obj, dims = 1:n_pcs_final_SOC)
+  obj <- FindClusters(obj, resolution = resolution_SOC)
+  seurat_list_doubletfinder[[sample_name]] <- obj
+}
+
+##______________________________________________________________________________
+## Run DoubletFinder
+##______________________________________________________________________________
+for (sample_name in names(seurat_list_doubletfinder)) {
+  
+  message("Running DoubletFinder on: ", sample_name)
+  
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  
+  #----------------------------#
+  # Parameter Sweep
+  #----------------------------#
+  
+  sweep.res <- paramSweep(obj, PCs = npcs, sct = FALSE)
+  sweep.stats <- summarizeSweep(sweep.res, GT = FALSE)
+  bcmvn <- find.pK(sweep.stats)
+  
+  best_pK <- bcmvn %>%
+    filter(BCmetric == max(BCmetric)) %>%
+    pull(pK) %>%
+    as.character()
+  
+  message("Best pK for ", sample_name, ": ", best_pK)
+  
+  
+  #----------------------------#
+  # Expected Doublets
+  #----------------------------#
+  
+  n_cells <- ncol(obj)
+  nExp_poi <- round(expected_doublet_rate * n_cells)
+  
+  # Homotypic adjustment
+  annotations <- obj$seurat_clusters
+  homotypic.prop <- modelHomotypic(annotations)
+  nExp_poi.adj <- round(nExp_poi * (1 - homotypic.prop))
+  
+  message("Expected doublets (adjusted): ", nExp_poi.adj)
+  
+  #----------------------------#
+  # Run DoubletFinder
+  #----------------------------#
+
+  obj <- doubletFinder(
+    obj,
+    PCs = npcs,
+    pN = 0.25,
+    pK = as.numeric(best_pK),
+    nExp = nExp_poi.adj,
+    sct = FALSE
+  )
+
+  # Rename metadata column for clarity
+  df_col <- grep("DF.classifications", colnames(obj@meta.data), value = TRUE)
+  colnames(obj@meta.data)[colnames(obj@meta.data) == df_col] <- paste0("DoubletFinder_", sample_name)
+
+  seurat_list_doubletfinder[[sample_name]] <- obj
+}
+
+# Remove temporary variables to save memory
+rm(obj)
+rm(bcmvn)
+rm(sweep.res)
+rm(sweep.stats)
+gc()
+
+##______________________________________________________________________________
+## Print Doublet Rates Per Sample 
+##______________________________________________________________________________
+for (sample_name in names(seurat_list_doubletfinder)) {
+  
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  df_col <- paste0("DoubletFinder_", sample_name) #this is the column of the meta.data that define whether a cell is doublet or singlet
+  
+  tab <- table(obj@meta.data[[df_col]]) #count number of doublets and singlets
+  message(sample_name, ":")
+  print(prop.table(tab)) #convert the number of doublet and singlet to proportion
+}
+
+##______________________________________________________________________________
+## Extract Singlets
+##______________________________________________________________________________
+seurat_list_singlets <- lapply(names(seurat_list_doubletfinder), function(sample_name) {
+  
+  obj <- seurat_list_doubletfinder[[sample_name]]
+  df_col <- paste0("DoubletFinder_", sample_name)
+  
+  obj[, obj@meta.data[[df_col]] == "Singlet"]
+})
+
+names(seurat_list_singlets) <- names(seurat_list_doubletfinder)
+
+# Remove temporary variables to save memory
+rm(obj)
+gc()
+
+################################################################################
+##______________________________________________________________________________
+## Save the Seurat objects post-DoubletFinder back to the SOC list
+##______________________________________________________________________________
+# Save
+seurat_list_SOC_singlets  <- seurat_list_singlets
+
+# Remove the seurat objects pre-DoubletFinder to save memory
+rm(seurat_list_doubletfinder)
+gc()
+```
+
+______________________________________________________________________________
+# ============================================================================
+
+# STEP 5: RE-RUN SCTRANSFORM & PCA AFTER FILTERING OUT DOUBLETS
+# NOTES: IDENTICAL PIPELINE TO STEP 3 BUT WITH NEW INPUT
+
+# ============================================================================
+
+# ____________________________________________________________________________
+
+# STEP 5.0: Apply SCTransform and make sure to regress out mitochondrial contamination in the scale step
+# NOTES: SIMILAR PIPELINE TO STEP 3.0 
+
+# ____________________________________________________________________________
+```{r}
+### Apply SCTransform for CART samples and SOC samples separately to have enough memory
+# Apply SCTransform for CART samples
+for (nm in names(seurat_list_CART_singlets)) {
+  seurat_list_CART_singlets[[nm]] <- SCTransform(
+    seurat_list_CART_singlets[[nm]],
+    vars.to.regress = "percent.mt",
+    verbose = FALSE
+  )
+  gc()
+  message("SCT done: ", nm)
+}
+
+# Check if SCTransform is completed for CART
+DefaultAssay(seurat_list_CART_singlets[[1]])  # "SCT"
+levels(seurat_list_CART_singlets[[1]][["SCT"]]) # fitted model(s) 
+
+# Apply SCTransform for CART samples
+for (nm in names(seurat_list_SOC_singlets)) {
+  seurat_list_SOC_singlets[[nm]] <- SCTransform(
+    seurat_list_SOC_singlets[[nm]],
+    vars.to.regress = "percent.mt",
+    verbose = FALSE
+  )
+  gc()
+  message("SCT done: ", nm)
+}
+
+# Check if SCTransform is completed for SOC
+DefaultAssay(seurat_list_SOC_singlets[[1]])  # "SCT"
+levels(seurat_list_SOC_singlets[[1]][["SCT"]]) # fitted model(s) 
+```
+
+# ____________________________________________________________________________
+
+# STEP 5.1: Run PCA and cluster
+# NOTES: SIMILAR PIPELINE TO STEP 3.1 
+
+# ____________________________________________________________________________
+
+```{r, fig.width=20, fig.height=9}
+### Define parameters
+n_pcs_test_CART_singlets <- 30
+resolution_CART <- 0.8 # based on CoCal
+
+### Merge all CAR T samples (pre + post), keeping SCT
+seurat_merged_CART <- merge(
+  x = seurat_list_CART_singlets[[1]],
+  y = seurat_list_CART_singlets[-1],
+  add.cell.ids = names(seurat_list_CART_singlets)
+)
+
+# Merging does not carry over variable features: set them from the per-sample objects
+DefaultAssay(seurat_merged_CART) <- "SCT"
+feats <- SelectIntegrationFeatures(object.list = seurat_list_CART_singlets, nfeatures = 3000)
+
+seurat_merged_CART <- RunPCA(seurat_merged_CART, assay = "SCT", features = feats,
+                             npcs = n_pcs_test_CART_singlets, verbose = FALSE)
+
+# Checks
+table(seurat_merged_CART$orig.ident)
+sum(sapply(seurat_list_CART_singlets, ncol)) == ncol(seurat_merged_CART)    # TRUE
+head(colnames(seurat_merged_CART))                                 # sample-prefixed barcodes
+Assays(seurat_merged_CART)                                         # "RNA" "SCT"
+table(seurat_merged_CART$group, seurat_merged_CART$orig.ident)     
+
+# Visualize PCA results using elbow plot
+elbow_plot_CART_singlets <- ElbowPlot(seurat_merged_CART, ndims = n_pcs_test_CART_singlets)
+print(elbow_plot_CART_singlets)
+
+### Based on the elbow plot, pick 10 as the number of pcs for downstream analysis
+n_pcs_final_CART_singlets <- 10
+
+# Run PCA the selected number of pcs
+seurat_merged_CART <- RunPCA(seurat_merged_CART, assay = "SCT", features = feats,
+                             npcs = n_pcs_final_CART_singlets, verbose = FALSE)
+
+# Using PCs as input, cluster the cells
+seurat_merged_CART <- FindNeighbors(object=seurat_merged_CART, dims=1:n_pcs_final_CART_singlets)
+seurat_merged_CART <- FindClusters(object=seurat_merged_CART, resolution=resolution_CART)
+
+# Visualize the clusters using UMAP and tSNE
+seurat_merged_CART <- RunUMAP(seurat_merged_CART, dims = 1:n_pcs_final_CART_singlets, reduction = "pca") 
+seurat_merged_CART <- RunTSNE(seurat_merged_CART, dims = 1:n_pcs_final_CART_singlets, reduction = "pca")
+
+UMAP_plot_seurat_merged_CART_p3 <- DimPlot(seurat_merged_CART, reduction = "umap", group.by = "orig.ident")
+UMAP_plot_seurat_merged_CART_p4 <- DimPlot(seurat_merged_CART, reduction = "umap", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+UMAP_plot_seurat_merged_CART_p3 | UMAP_plot_seurat_merged_CART_p4
+
+tSNE_plot_seurat_merged_CART_p3 <- DimPlot(seurat_merged_CART, reduction = "tsne", group.by = "orig.ident")
+tSNE_plot_seurat_merged_CART_p4 <- DimPlot(seurat_merged_CART, reduction = "tsne", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+tSNE_plot_seurat_merged_CART_p3 | tSNE_plot_seurat_merged_CART_p4
+
+# Save merged CART 
+output_file <- file.path(out_dir, "step5_seurat_merged_CART_object.rds")
+saveRDS(seurat_merged_CART, file = output_file)
+
+### Define save directory for figures
+fig_dir_step5 <- file.path(fig_dir, "Step5")
+
+### Save plots from step 5.1
+ggsave(file.path(fig_dir_step5, "step5_elbow_plot_CART.pdf"), plot = elbow_plot_CART_singlets, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_UMAP_CART1.pdf"), plot = UMAP_plot_seurat_merged_CART_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_UMAP_CART2.pdf"), plot = UMAP_plot_seurat_merged_CART_p4, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_tSNE_CART1.pdf"), plot = tSNE_plot_seurat_merged_CART_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_tSNE_CART2.pdf"), plot = tSNE_plot_seurat_merged_CART_p4, width = 20, height = 9)
+```
+
+# ____________________________________________________________________________
+
+# STEP 5.2: Run PCA and cluster
+# NOTES: SIMILAR PIPELINE TO STEP 3.2
+
+# ____________________________________________________________________________
+
+```{r, fig.width=20, fig.height=9}
+### Define parameters
+n_pcs_test_SOC_singlets <- 30
+resolution_SOC <- 0.8 # based on CoCal
+
+### Merge all CAR T samples (pre + post), keeping SCT
+seurat_merged_SOC <- merge(
+  x = seurat_list_SOC_singlets[[1]],
+  y = seurat_list_SOC_singlets[-1],
+  add.cell.ids = names(seurat_list_SOC_singlets)
+)
+
+# Merging does not carry over variable features: set them from the per-sample objects
+DefaultAssay(seurat_merged_SOC) <- "SCT"
+feats <- SelectIntegrationFeatures(object.list = seurat_list_SOC_singlets, nfeatures = 3000)
+
+seurat_merged_SOC <- RunPCA(seurat_merged_SOC, assay = "SCT", features = feats,
+                             npcs = n_pcs_test_SOC_singlets, verbose = FALSE)
+
+# Checks
+table(seurat_merged_SOC$orig.ident)
+sum(sapply(seurat_list_SOC_singlets, ncol)) == ncol(seurat_merged_SOC)    # TRUE
+head(colnames(seurat_merged_SOC))                                 # sample-prefixed barcodes
+Assays(seurat_merged_SOC)                                         # "RNA" "SCT"
+table(seurat_merged_SOC$group, seurat_merged_SOC$orig.ident)     
+
+# Visualize PCA results using elbow plot
+elbow_plot_SOC_singlets <- ElbowPlot(seurat_merged_SOC, ndims = n_pcs_test_SOC_singlets)
+print(elbow_plot_SOC_singlets)
+
+### Based on the elbow plot, pick 10 as the number of pcs for downstream analysis
+n_pcs_final_SOC_singlets <- 10
+
+# Run PCA the selected number of pcs
+seurat_merged_SOC <- RunPCA(seurat_merged_SOC, assay = "SCT", features = feats,
+                             npcs = n_pcs_final_SOC_singlets, verbose = FALSE)
+
+# Using PCs as input, cluster the cells
+seurat_merged_SOC <- FindNeighbors(object=seurat_merged_SOC, dims=1:n_pcs_final_SOC_singlets)
+seurat_merged_SOC <- FindClusters(object=seurat_merged_SOC, resolution=resolution_SOC)
+
+# Visualize the clusters using UMAP and tSNE
+seurat_merged_SOC <- RunUMAP(seurat_merged_SOC, dims = 1:n_pcs_final_SOC_singlets, reduction = "pca") 
+seurat_merged_SOC <- RunTSNE(seurat_merged_SOC, dims = 1:n_pcs_final_SOC_singlets, reduction = "pca")
+
+UMAP_plot_seurat_merged_SOC_p3 <- DimPlot(seurat_merged_SOC, reduction = "umap", group.by = "orig.ident")
+UMAP_plot_seurat_merged_SOC_p4 <- DimPlot(seurat_merged_SOC, reduction = "umap", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+UMAP_plot_seurat_merged_SOC_p3 | UMAP_plot_seurat_merged_SOC_p4
+
+tSNE_plot_seurat_merged_SOC_p3 <- DimPlot(seurat_merged_SOC, reduction = "tsne", group.by = "orig.ident")
+tSNE_plot_seurat_merged_SOC_p4 <- DimPlot(seurat_merged_SOC, reduction = "tsne", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
+tSNE_plot_seurat_merged_SOC_p3 | tSNE_plot_seurat_merged_SOC_p4
+
+# Save merged SOC 
+output_file <- file.path(out_dir, "step5_seurat_merged_SOC_object.rds")
+saveRDS(seurat_merged_SOC, file = output_file)
+
+### Define save directory for figures
+fig_dir_step5 <- file.path(fig_dir, "Step5")
+
+### Save plots from step 5.2
+ggsave(file.path(fig_dir_step5, "step5_elbow_plot_SOC.pdf"), plot = elbow_plot_SOC_singlets, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_UMAP_SOC1.pdf"), plot = UMAP_plot_seurat_merged_SOC_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_UMAP_SOC2.pdf"), plot = UMAP_plot_seurat_merged_SOC_p4, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_tSNE_SOC1.pdf"), plot = tSNE_plot_seurat_merged_SOC_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_tSNE_SOC2.pdf"), plot = tSNE_plot_seurat_merged_SOC_p4, width = 20, height = 9)
+```
+```{r}
+sessionInfo()
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
