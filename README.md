@@ -156,7 +156,11 @@ cd GCB5350_final_project
 ```
 STEP 2: Move the raw_data folder to the working directory (GCB5350_final_project) and make ProcessingData and Figures folder as described above
 
-STEP 3: Installs DoulbletFinder on CoCalc:
+STEP 3: Installs DoulbletFinder on CoCalc
+(Might need sudo)
+```r
+remotes::install_github(‘chris-mcginnis-ucsf/DoubletFinder’, force = TRUE)
+```
 
 STEP 4: Run the following command 
 ```bash
