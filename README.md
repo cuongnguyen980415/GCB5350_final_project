@@ -114,7 +114,7 @@ percent_mt_upper   <- 10
 
 ## Data
 The raw_data folder is already prepared in P00_Final_Project_Data. The raw_data folder should be organized as below:
-# GSE274546_RAW folder should consist:
+### GSE274546_RAW folder should consist:
 celltype_meta_data_2025_01_08.RDS	
 GSM8452588_P3T1_umi_counts.RDS
 GSM8452584_P1T1_umi_counts.RDS		
@@ -125,7 +125,7 @@ GSM8452586_P2T1_umi_counts.RDS
 GSM8452591_P4T2_umi_counts.RDS
 GSM8452587_P2T2_umi_counts.RDS
 
-# GSE296419_RAW folder should consist:
+### GSE296419_RAW folder should consist:
 GSM8970155_cell_type_annotation_Tumor_P1_Pre.csv
 GSM8970155_Tumor_P1_Pre_cellbender_output_FPR_0.0_filtered_seurat.h5
 GSM8970156_cell_type_annotation_Tumor_P1_Post.csv
@@ -142,7 +142,7 @@ GSM9543458_cell_type_annotation_Tumor_P13_Pre.csv
 GSM9543458_tumor_P13_Pre_cellbender_output_FPR_0.0_filtered_seurat.h5
 GSM9543459_cell_type_annotation_Tumor_P13_Post.csv
 
-# sample_info folder should consist:
+### sample_info folder should consist:
 GSE274546_primary.xlsx  
 GSE274546_recurrent.xlsx  
 GSE296419_post_CART.xlsx  
@@ -163,7 +163,7 @@ rmarkdown::render("GCB5350_final_project.Rmd", output_format = "html_document")
 
 ## Outputs
 
-The display of merit are UMAP and tSNE clusering plots after DoubletFinder in Figures/Step5
+### The display of merit are UMAP and tSNE clusering plots after DoubletFinder in Figures/Step5
 
 | File | Description |
 |------|-------------|
