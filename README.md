@@ -149,16 +149,18 @@ GSE296419_post_CART.xlsx
 GSE296419_pre_CART.xlsx
 
 ## How to run
-STEP 1: Clone the repository using the below command:
-
+STEP 1: Clone the repository
 ```bash
 git clone https://github.com/cuongnguyen980415/GCB5350_final_project.git
 cd GCB5350_final_project
 ```
+STEP 2: Move the raw_data folder to the working directory (GCB5350_final_project) and make ProcessingData and Figures folder as described above
 
-STEP 2: Run the following command 
-```r
-rmarkdown::render("GCB5350_final_project.Rmd", output_format = "html_document")
+STEP 3: Installs DoulbletFinder on CoCalc:
+
+STEP 4: Run the following command 
+```bash
+Rscript -e 'rmarkdown::render("GCB5350_final_project.Rmd", output_format = "html_document")'
 ```
 
 ## Outputs

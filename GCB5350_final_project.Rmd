@@ -46,17 +46,13 @@ library(Seurat)
 library(patchwork)
 
 # Start using at step 3
-BiocManager::install("glmGamPoi")
+# BiocManager::install("glmGamPoi")
 library(glmGamPoi)
 
 # Start using at step 4
-if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
-remotes::install_github("chris-mcginnis-ucsf/DoubletFinder")
+# if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
+# remotes::install_github("chris-mcginnis-ucsf/DoubletFinder")
 library(DoubletFinder)
-
-# Start using at step 6
-BiocManager::install("DESeq2")
-library(DESeq2)
 ```
 
 # ____________________________________________________________________________ 
@@ -408,12 +404,6 @@ sapply(ann_files_CART, function(f) nrow(read.csv(f)))
 #    but missing from the CSV, or the label column was not assigned correctly.
 sapply(seurat_list_CART_annot,
        function(o) sum(is.na(o$cell_type_published)))
-
-# 5. Assays present in each object.
-#    Must be "RNA" only, i.e. no SCT assay carried over from earlier processing,
-#    so that SCTransform can be run fresh on the filtered cells.
-sapply(seurat_list_CART_annot,
-       function(o) Assays(o))
 ```
 
 # ____________________________________________________________________________
@@ -470,9 +460,6 @@ sapply(seurat_list_SOC_annot, ncol)
 
 # Cells without a label, per sample; must be 0
 sapply(seurat_list_SOC_annot, function(o) sum(is.na(o$cell_type_published)))
-
-# Assays present; must be "RNA" only so SCTransform can be run fresh
-sapply(seurat_list_SOC_annot, function(o) Assays(o))
 
 # Label vocabulary
 table(unlist(lapply(seurat_list_SOC_annot, function(o) o$cell_type_published)))
@@ -589,7 +576,7 @@ rm(meta_soc, meta_sub, seurat_list_CART, seurat_list_CART_annot,
    seurat_list_CART_malignant, seurat_list_post_CART, seurat_list_post_standard_treatment,
    seurat_list_pre_CART, seurat_list_pre_standard_treatment, seurat_list_SOC,
    seurat_list_SOC_annot, seurat_list_SOC_malignant)
-rm(file_path, i, sample_id, soc_id,)
+rm(file_path, i, sample_id, soc_ids)
 # gc()
 ```
 
@@ -868,14 +855,11 @@ ggsave(file.path(fig_dir_step3, "step3_dim_heatmap1_CART.pdf"), plot = dim_heatm
 ggsave(file.path(fig_dir_step3, "step3_dim_heatmap2_CART.pdf"), plot = dim_heatmap2, width = 20, height = 9)
 ggsave(file.path(fig_dir_step3, "step3_dim_heatmap3_CART.pdf"), plot = dim_heatmap3, width = 20, height = 9)
 
-UMAP_plot_seurat_merged_CART_total_step3 <- UMAP_plot_seurat_merged_CART_p1 + UMAP_plot_seurat_merged_CART_p2
-UMAP_plot_seurat_merged_CART_total_step3 <- wrap_plots(UMAP_plot_seurat_merged_CART_total_step3, ncol = 2)
-ggsave(file.path(fig_dir_step3, "step3_UMAP_CART.pdf"), plot = UMAP_plot_seurat_merged_CART_total_step3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_UMAP_CART1.pdf"), plot = UMAP_plot_seurat_merged_CART_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_UMAP_CART2.pdf"), plot = UMAP_plot_seurat_merged_CART_p2, width = 20, height = 9)
 
-tSNE_plot_seurat_merged_CART_total_step3 <- tSNE_plot_seurat_merged_CART_p1 + tSNE_plot_seurat_merged_CART_p2
-tSNE_plot_seurat_merged_CART_total_step3 <- wrap_plots(tSNE_plot_seurat_merged_CART_total_step3, ncol = 2)
-ggsave(file.path(fig_dir_step3, "step3_tSNE_CART.pdf"), plot = tSNE_plot_seurat_merged_CART_total_step3, width = 20, height = 9)
-
+ggsave(file.path(fig_dir_step3, "step3_tSNE_CART1.pdf"), plot = tSNE_plot_seurat_merged_CART_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_tSNE_CART2.pdf"), plot = tSNE_plot_seurat_merged_CART_p2, width = 20, height = 9)
 ```
 
 ```{r}
@@ -961,20 +945,18 @@ saveRDS(seurat_merged_SOC, file = output_file)
 ### Define save directory for figures
 fig_dir_step3 <- file.path(fig_dir, "Step3")
 
-### Save plots from step 3.1
+### Save plots from step 3.2
 ggsave(file.path(fig_dir_step3, "step3_elbow_plot_SOC.pdf"), plot = elbow_plot_SOC, width = 20, height = 9)
 
 ggsave(file.path(fig_dir_step3, "step3_dim_heatmap1_SOC.pdf"), plot = dim_heatmap1, width = 20, height = 9)
 ggsave(file.path(fig_dir_step3, "step3_dim_heatmap2_SOC.pdf"), plot = dim_heatmap2, width = 20, height = 9)
 ggsave(file.path(fig_dir_step3, "step3_dim_heatmap3_SOC.pdf"), plot = dim_heatmap3, width = 20, height = 9)
 
-UMAP_plot_seurat_merged_SOC_total_step3 <- UMAP_plot_seurat_merged_SOC_p1 + UMAP_plot_seurat_merged_SOC_p2
-UMAP_plot_seurat_merged_SOC_total_step3 <- wrap_plots(UMAP_plot_seurat_merged_SOC_total_step3, ncol = 2)
-ggsave(file.path(fig_dir_step3, "step3_UMAP_SOC.pdf"), plot = UMAP_plot_seurat_merged_SOC_total_step3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_UMAP_SOC1.pdf"), plot = UMAP_plot_seurat_merged_SOC_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_UMAP_SOC2.pdf"), plot = UMAP_plot_seurat_merged_SOC_p2, width = 20, height = 9)
 
-tSNE_plot_seurat_merged_SOC_total_step3 <- tSNE_plot_seurat_merged_SOC_p1 + tSNE_plot_seurat_merged_SOC_p2
-tSNE_plot_seurat_merged_SOC_total_step3 <- wrap_plots(tSNE_plot_seurat_merged_SOC_total_step3, ncol = 2)
-ggsave(file.path(fig_dir_step3, "step3_tSNE_SOC.pdf"), plot = tSNE_plot_seurat_merged_SOC_total_step3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_tSNE_SOC1.pdf"), plot = tSNE_plot_seurat_merged_SOC_p1, width = 20, height = 9)
+ggsave(file.path(fig_dir_step3, "step3_tSNE_SOC2.pdf"), plot = tSNE_plot_seurat_merged_SOC_p2, width = 20, height = 9)
 ```
 
 ```{r}
@@ -1390,6 +1372,22 @@ UMAP_plot_seurat_merged_CART_p3 | UMAP_plot_seurat_merged_CART_p4
 tSNE_plot_seurat_merged_CART_p3 <- DimPlot(seurat_merged_CART, reduction = "tsne", group.by = "orig.ident")
 tSNE_plot_seurat_merged_CART_p4 <- DimPlot(seurat_merged_CART, reduction = "tsne", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
 tSNE_plot_seurat_merged_CART_p3 | tSNE_plot_seurat_merged_CART_p4
+
+# Save merged CART 
+output_file <- file.path(out_dir, "step5_seurat_merged_CART_object.rds")
+saveRDS(seurat_merged_CART, file = output_file)
+
+### Define save directory for figures
+fig_dir_step5 <- file.path(fig_dir, "Step5")
+
+### Save plots from step 5.1
+ggsave(file.path(fig_dir_step5, "step5_elbow_plot_CART.pdf"), plot = elbow_plot_CART_singlets, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_UMAP_CART1.pdf"), plot = UMAP_plot_seurat_merged_CART_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_UMAP_CART2.pdf"), plot = UMAP_plot_seurat_merged_CART_p4, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_tSNE_CART1.pdf"), plot = tSNE_plot_seurat_merged_CART_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_tSNE_CART2.pdf"), plot = tSNE_plot_seurat_merged_CART_p4, width = 20, height = 9)
 ```
 
 # ____________________________________________________________________________
@@ -1451,24 +1449,23 @@ UMAP_plot_seurat_merged_SOC_p3 | UMAP_plot_seurat_merged_SOC_p4
 tSNE_plot_seurat_merged_SOC_p3 <- DimPlot(seurat_merged_SOC, reduction = "tsne", group.by = "orig.ident")
 tSNE_plot_seurat_merged_SOC_p4 <- DimPlot(seurat_merged_SOC, reduction = "tsne", group.by = "seurat_clusters", label = TRUE, repel = TRUE)
 tSNE_plot_seurat_merged_SOC_p3 | tSNE_plot_seurat_merged_SOC_p4
-```
-
-# ____________________________________________________________________________
-
-# STEP 5.3: Save merged CART and SOC objects
-# NOTES: SIMILAR PIPELINE TO STEP 3.3
-
-# ____________________________________________________________________________
-```{r}
-# Save merged CART 
-output_file <- file.path(out_dir, "step5_seurat_merged_CART_singlet_object.rds")
-saveRDS(seurat_merged_CART, file = output_file)
 
 # Save merged SOC 
-output_file <- file.path(out_dir, "step5_seurat_merged_SOC_singet_object.rds")
+output_file <- file.path(out_dir, "step5_seurat_merged_SOC_object.rds")
 saveRDS(seurat_merged_SOC, file = output_file)
-```
 
+### Define save directory for figures
+fig_dir_step5 <- file.path(fig_dir, "Step5")
+
+### Save plots from step 5.2
+ggsave(file.path(fig_dir_step5, "step5_elbow_plot_SOC.pdf"), plot = elbow_plot_SOC_singlets, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_UMAP_SOC1.pdf"), plot = UMAP_plot_seurat_merged_SOC_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_UMAP_SOC2.pdf"), plot = UMAP_plot_seurat_merged_SOC_p4, width = 20, height = 9)
+
+ggsave(file.path(fig_dir_step5, "step5_tSNE_SOC1.pdf"), plot = tSNE_plot_seurat_merged_SOC_p3, width = 20, height = 9)
+ggsave(file.path(fig_dir_step5, "step5_tSNE_SOC2.pdf"), plot = tSNE_plot_seurat_merged_SOC_p4, width = 20, height = 9)
+```
 ```{r}
 sessionInfo()
 ```
