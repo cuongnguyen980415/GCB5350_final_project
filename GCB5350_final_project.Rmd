@@ -46,14 +46,16 @@ library(Seurat)
 library(patchwork)
 
 # Start using at step 3
-# BiocManager::install("glmGamPoi")
+BiocManager::install("glmGamPoi")
 library(glmGamPoi)
 
 # Start using at step 4
+if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
+remotes::install_github("chris-mcginnis-ucsf/DoubletFinder")
 library(DoubletFinder)
 
 # Start using at step 6
-# BiocManager::install("DESeq2")
+BiocManager::install("DESeq2")
 library(DESeq2)
 ```
 
