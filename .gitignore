@@ -1,0 +1,5 @@
+raw_data/*
+ProcessingData/
+.DS_Store
+.Rhistory
+.Rproj.user/
